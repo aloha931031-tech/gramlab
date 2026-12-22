@@ -386,7 +386,7 @@ body{font-family:'Nunito','Noto Sans KR',sans-serif}button,select{font:inherit}b
 .drawer{position:fixed;inset:0;background:#0009;z-index:1100;display:flex;justify-content:flex-end}.drawer-panel{width:min(760px,100%);height:100%;overflow-y:auto;background:var(--bg);border-left:1px solid var(--bdr);padding:24px 26px 40px}.drawer-head{display:flex;align-items:flex-start;gap:12px;margin-bottom:6px}.drawer-head h2{font-size:24px}.drawer-head .close{margin-left:auto}.drawer .actions{display:flex;gap:8px;flex-wrap:wrap;margin:14px 0 20px}
 .modal{justify-content:center;align-items:center;padding:20px}.modal-card{width:min(440px,100%);background:var(--sur);border:1px solid var(--bdr);border-radius:20px;padding:26px;max-height:90vh;overflow:auto}.modal-card h2{font-size:18px;margin-bottom:16px}.gl-form{display:grid;gap:14px}.gl-form .row{display:flex;gap:8px;align-items:flex-end}.gl-form .row label{flex:1}.form-actions{display:flex;gap:8px;justify-content:flex-end;margin-top:6px}.form-actions .primary-action{min-height:44px;padding:10px 18px}.notice{background:#19332e;border:1px solid #466960;border-radius:12px;padding:14px;font-size:13px;line-height:1.8}.notice b{color:var(--s);font-size:18px}
 .log-table{width:100%;border-collapse:collapse;font-size:12px}.log-table td,.log-table th{padding:8px 6px;border-bottom:1px solid #ffffff0d;text-align:left;vertical-align:top}.log-table th{color:var(--dim);font-weight:700;font-size:11px}.log-table .s{color:var(--dim);line-height:1.6}
-.empty-note{color:var(--dim);font-size:13px;padding:10px 0}#toast{z-index:1300}#admin-bar{margin-left:auto;flex-wrap:wrap;justify-content:flex-end}
+.empty-note{color:var(--dim);font-size:13px;padding:10px 0}#toast{z-index:1300}.bulk-table input{background:var(--bg);border:1px solid var(--bdr);border-radius:7px;color:var(--txt);padding:6px 8px;font:inherit;font-size:13px;width:100%;min-width:80px}.bulk-table td{vertical-align:middle}#admin-bar{margin-left:auto;flex-wrap:wrap;justify-content:flex-end}
 @media(max-width:850px){.stat-row{grid-template-columns:repeat(2,minmax(0,1fr))}.two-col{grid-template-columns:1fr}.account-bar{margin-left:0;width:100%;flex-wrap:wrap}}
 
 /* Outer roles stay visible while modifiers and inner roles form a separate layer. */
@@ -4507,6 +4507,7 @@ function renderAdmin(){
       <select aria-label="정렬" onchange="adminFilter.sort=this.value;renderAdmin()">${[['class','반·이름순'],['today','오늘 안 한 학생 먼저'],['week','이번 주 적게 한 순'],['recent','최근 활동순']].map(([v,t])=>`<option value="${v}" ${v===f.sort?'selected':''}>${t}</option>`).join('')}</select>
       <label><input type="checkbox" ${f.inactive?'checked':''} onchange="adminFilter.inactive=this.checked;renderAdmin()">비활성 포함</label>
       <button class="primary-action" style="min-height:40px;padding:9px 16px" onclick="openAddStudent()">+ 학생 추가</button>
+      <button class="chip-btn accent" style="min-height:40px" onclick="openBulkAdd()">여러 명 추가</button>
     </div>
     <div class="table-wrap" id="admin-table"></div>`;
   renderAdminTable();
@@ -4547,7 +4548,7 @@ function renderStudent(){
       d.recent.slice(0,60).map(e=>`<tr><td>${fmtTime(e.created_at)}</td><td>${MODE_TXT[e.mode]||esc(e.mode)}</td><td><b>${esc(chName(e.chapter))}</b><div class="s">${esc(senText(e.chapter,e.sentence_index))}</div></td><td>${e.mistakes}</td><td>${fmtDuration(e.seconds)}</td></tr>`).join('')}</tbody></table>`:'<p class="empty-note">아직 푼 문장이 없어요.</p>'}</section>`;
 }
 function randPin(){const a=new Uint32Array(1);if(window.crypto&&crypto.getRandomValues)crypto.getRandomValues(a);else a[0]=Math.floor(Math.random()*1e9);return String(a[0]%10000).padStart(4,'0');}
-function openModal(html){document.getElementById('gl-modal-body').innerHTML=html;document.getElementById('gl-modal').hidden=false;document.querySelector('#gl-modal-body input')?.focus();}
+function openModal(html){const box=document.getElementById('gl-modal-body');box.style.width='';box.innerHTML=html;document.getElementById('gl-modal').hidden=false;document.querySelector('#gl-modal-body textarea, #gl-modal-body input')?.focus();}
 function closeModal(){document.getElementById('gl-modal').hidden=true;}
 function modalForm(onSubmit){
   const form=document.querySelector('#gl-modal-body form'),err=document.getElementById('modal-error');
@@ -4567,6 +4568,128 @@ function openAddStudent(){
     <label>반<input name="cls" list="cls-list" maxlength="30" autocomplete="off"><datalist id="cls-list">${classes.map(c=>`<option value="${esc(c)}">`).join('')}</datalist></label>
     ${pinRow('PIN (숫자 4자리)')}${formEnd('추가')}`);
   modalForm(async v=>{const pin=v.pin.trim();const u=await authed('gl_admin_create_student',{p_username:v.username,p_display_name:v.name,p_class_name:v.cls,p_pin:pin});pinNotice(u.display_name,u.username,pin,'학생 계정을 만들었어요');loadAdmin();});
+}
+// ── 관리자: 여러 명 한꺼번에 추가 (명단 붙여넣기 → 미리보기 → 만들기 → 로그인 카드) ──
+// 한글 이름 → 영문 아이디(국어 로마자 표기 기준, 흔한 성은 관용 표기). 미리보기에서 고칠 수 있다.
+const RR_L=['g','kk','n','d','tt','r','m','b','pp','s','ss','','j','jj','ch','k','t','p','h'];
+const RR_V=['a','ae','ya','yae','eo','e','yeo','ye','o','wa','wae','oe','yo','u','wo','we','wi','yu','eu','ui','i'];
+const RR_T=['','k','k','k','n','n','n','t','l','k','m','l','l','l','p','l','m','p','p','t','t','ng','t','t','k','t','p','t'];
+const RR_SURNAME={'김':'kim','이':'lee','박':'park','최':'choi','정':'jung','강':'kang','조':'cho','윤':'yoon','장':'jang','임':'lim','한':'han','오':'oh','서':'seo','신':'shin','권':'kwon','황':'hwang','안':'ahn','송':'song','류':'ryu','유':'yoo','전':'jeon','홍':'hong','고':'ko','문':'moon','양':'yang','손':'son','배':'bae','백':'baek','허':'heo','노':'noh','심':'shim','하':'ha','곽':'kwak','성':'sung','차':'cha','주':'joo','우':'woo','구':'koo','민':'min','진':'jin','나':'na','지':'ji','엄':'eom','채':'chae','원':'won','천':'cheon','방':'bang','공':'kong','현':'hyun','함':'ham','변':'byun','염':'yeom','여':'yeo','추':'choo','도':'do','소':'so','석':'seok','선':'sun','설':'seol','마':'ma','길':'gil','연':'yeon','표':'pyo','명':'myung','기':'ki','반':'ban','왕':'wang','금':'keum','옥':'ok','육':'yuk','인':'in','남':'nam','탁':'tak','국':'kook','어':'eo','은':'eun','편':'pyeon','용':'yong'};
+function romanizeName(name){
+  const chars=[...String(name).replace(/\s+/g,'')];
+  let out='';
+  chars.forEach((ch,i)=>{
+    const c=ch.charCodeAt(0)-0xAC00;
+    if(c<0||c>11171){if(/[a-z0-9]/i.test(ch))out+=ch.toLowerCase();return;}
+    if(i===0&&chars.length>=2&&RR_SURNAME[ch]){out+=RR_SURNAME[ch];return;}
+    const L=Math.floor(c/588),V=Math.floor(c%588/28),T=c%28;
+    out+=RR_L[L]+RR_V[V]+RR_T[T];
+  });
+  return out.replace(/[^a-z0-9]/g,'').slice(0,18);
+}
+// 붙여 넣은 명단: 한 줄에 한 명, 칸은 탭(엑셀 복사)·쉼표로 구분 — 이름, 반, 아이디(선택), PIN(선택)
+function parseRoster(text,defaultClass){
+  return String(text).split(/\r?\n/).map(l=>l.trim()).filter(Boolean)
+    .map(l=>l.split(/\t|,/).map(x=>x.trim()))
+    .filter(c=>c[0]&&!/^(이름|성명|name)$/i.test(c[0]))
+    .map(c=>({name:c[0].slice(0,30),cls:(c[1]||defaultClass||'').slice(0,30),username:(c[2]||'').toLowerCase(),pin:/^\d{4}$/.test(c[3]||'')?c[3]:randPin()}));
+}
+// 아이디가 비면 이름으로 만들고, 이미 있거나 명단 안에서 겹치면 숫자를 붙인다.
+function assignUsernames(rows,taken){
+  const used=new Set(taken);
+  rows.forEach(r=>{
+    let base=r.username||romanizeName(r.name)||'student';
+    if(base.length<2)base+='01';
+    let u=base,n=2;
+    while(used.has(u)){u=base.slice(0,18)+n;n++;}
+    r.username=u;used.add(u);
+  });
+  return rows;
+}
+function rowProblem(r,rows,taken){
+  if(!r.name)return '이름 없음';
+  if(!/^[a-z0-9_.-]{2,20}$/.test(r.username))return '아이디는 영문 소문자·숫자 2~20자';
+  if(taken.has(r.username))return '이미 있는 아이디';
+  if(rows.filter(x=>x.username===r.username).length>1)return '명단 안에서 아이디 겹침';
+  if(!/^\d{4}$/.test(r.pin))return 'PIN은 숫자 4자리';
+  return '';
+}
+let bulkRows=[];
+function takenUsernames(){return new Set((adminData||[]).map(r=>r.user.username));}
+function openBulkAdd(){
+  openModal(`<h2>여러 명 추가</h2><form class="gl-form" id="bulk-form" novalidate>
+    <p class="muted">한 줄에 한 명씩 <b>이름</b>을 적거나, 엑셀에서 <b>이름·반</b> 두 칸을 그대로 복사해 붙여 넣으세요.<br>아이디(영문)와 PIN은 자동으로 만들고, 다음 화면에서 고칠 수 있어요.</p>
+    <label>명단<textarea name="roster" rows="9" placeholder="(예시) 이렇게 붙여 넣으세요&#10;김민지&#9;중2A&#10;이준호&#9;중2A&#10;박서연, 중1B" style="background:var(--bg);border:1px solid var(--bdr);border-radius:10px;color:var(--txt);padding:12px;font:inherit;font-size:15px;resize:vertical"></textarea></label>
+    <label>반 (명단에 반이 없는 학생에게 붙일 반, 선택)<input name="cls" maxlength="30" autocomplete="off"></label>
+    ${formEnd('미리보기 →')}`);
+  document.getElementById('gl-modal-body').style.width='min(720px,100%)';
+  modalForm(async v=>{
+    const rows=parseRoster(v.roster,v.cls.trim());
+    if(!rows.length)throw Error('명단이 비어 있어요. 한 줄에 한 명씩 이름을 적어 주세요.');
+    if(rows.length>200)throw Error('한 번에 200명까지 추가할 수 있어요.');
+    bulkRows=assignUsernames(rows,takenUsernames());renderBulkPreview();
+  });
+}
+function renderBulkPreview(){
+  const taken=takenUsernames(),bad=bulkRows.filter(r=>rowProblem(r,bulkRows,taken)).length;
+  openModal(`<h2>미리보기 · ${bulkRows.length}명</h2><form class="gl-form" id="bulk-preview" novalidate>
+    <p class="muted">아이디는 학생이 로그인할 때 쓰는 이름이에요. 고치고 싶으면 칸을 눌러 바꾸세요.</p>
+    <div style="max-height:46vh;overflow:auto;border:1px solid var(--bdr);border-radius:12px"><table class="log-table bulk-table"><thead><tr><th>이름</th><th>반</th><th>아이디</th><th>PIN</th><th></th></tr></thead><tbody>${
+      bulkRows.map((r,i)=>{const p=rowProblem(r,bulkRows,taken);return `<tr data-i="${i}"><td>${esc(r.name)}</td><td><input name="cls${i}" value="${esc(r.cls)}" maxlength="30"></td><td><input name="u${i}" value="${esc(r.username)}" maxlength="20" autocapitalize="none" spellcheck="false"></td><td><input name="p${i}" value="${esc(r.pin)}" maxlength="4" inputmode="numeric" style="width:70px"></td><td class="s">${p?`<span class="pill none">${p}</span>`:'<span class="pill done">OK</span>'}</td></tr>`;}).join('')}</tbody></table></div>
+    <p class="login-error" id="modal-error">${bad?`문제가 있는 줄이 ${bad}개 있어요. 고친 뒤 「다시 확인」을 눌러 주세요.`:''}</p>
+    <div class="form-actions"><button type="button" class="chip-btn" onclick="openBulkAdd()">← 명단 다시 쓰기</button><button type="button" class="chip-btn" onclick="readBulkInputs();renderBulkPreview()">다시 확인</button><button class="primary-action">${bulkRows.length}명 만들기</button></div></form>`);
+  document.getElementById('gl-modal-body').style.width='min(720px,100%)';
+  modalForm(async()=>{
+    readBulkInputs();const taken=takenUsernames();
+    if(bulkRows.some(r=>rowProblem(r,bulkRows,taken))){renderBulkPreview();return;}
+    await createBulk();
+  });
+}
+function readBulkInputs(){
+  const f=document.getElementById('bulk-preview');if(!f)return;
+  bulkRows.forEach((r,i)=>{r.cls=f.elements['cls'+i].value.trim();r.username=f.elements['u'+i].value.trim().toLowerCase();r.pin=f.elements['p'+i].value.trim();});
+}
+async function createBulk(){
+  const err=document.getElementById('modal-error'),btn=document.querySelector('#bulk-preview .primary-action');
+  for(let i=0;i<bulkRows.length;i++){
+    const r=bulkRows[i];if(r.done)continue;
+    btn.textContent=`만드는 중… ${i+1}/${bulkRows.length}`;
+    try{await authed('gl_admin_create_student',{p_username:r.username,p_display_name:r.name,p_class_name:r.cls,p_pin:r.pin});r.done=true;r.error='';}
+    catch(e){if(e.offline||/auth_required/.test(e.message)){err.textContent=errText(e)+' 만든 학생까지는 저장됐어요.';break;}r.error=errText(e);}
+  }
+  loadAdmin();renderBulkResult();
+}
+function renderBulkResult(){
+  const ok=bulkRows.filter(r=>r.done),fail=bulkRows.filter(r=>!r.done);
+  openModal(`<h2>${ok.length}명을 만들었어요${fail.length?` · ${fail.length}명 실패`:''}</h2>
+    <p class="muted">PIN은 이 화면을 닫으면 다시 볼 수 없어요. 로그인 카드를 인쇄하거나 표를 복사해 두세요.</p>
+    <div style="max-height:44vh;overflow:auto;border:1px solid var(--bdr);border-radius:12px;margin:12px 0"><table class="log-table"><thead><tr><th>이름</th><th>반</th><th>아이디</th><th>PIN</th><th></th></tr></thead><tbody>${
+      bulkRows.map(r=>`<tr><td>${esc(r.name)}</td><td>${esc(r.cls)}</td><td><b>${esc(r.username)}</b></td><td><b>${esc(r.pin)}</b></td><td>${r.done?'<span class="pill done">완료</span>':`<span class="pill none">${esc(r.error||'만들지 않음')}</span>`}</td></tr>`).join('')}</tbody></table></div>
+    <p class="login-error" id="modal-error"></p>
+    <div class="form-actions" style="flex-wrap:wrap">${fail.length?'<button type="button" class="chip-btn" onclick="bulkRows=bulkRows.filter(r=>!r.done);renderBulkPreview()">실패한 학생 고쳐서 다시</button>':''}<button type="button" class="chip-btn" onclick="copyBulkTable()">표 복사 (엑셀용)</button><button type="button" class="chip-btn" onclick="printLoginCards()">로그인 카드 인쇄</button><button type="button" class="primary-action" onclick="closeModal()">닫기</button></div>`);
+  document.getElementById('gl-modal-body').style.width='min(720px,100%)';
+}
+function appAddress(){return /^https?:/.test(location.protocol)?location.origin+location.pathname:'';}
+function copyBulkTable(){
+  const tsv=['이름\t반\t아이디\tPIN',...bulkRows.filter(r=>r.done).map(r=>[r.name,r.cls,r.username,r.pin].join('\t'))].join('\n');
+  const done=()=>toast('표를 복사했어요. 엑셀에 붙여 넣으세요.','ok');
+  if(navigator.clipboard&&window.isSecureContext)navigator.clipboard.writeText(tsv).then(done,()=>fallbackCopy(tsv,done));else fallbackCopy(tsv,done);
+}
+function fallbackCopy(text,done){const t=document.createElement('textarea');t.value=text;document.body.appendChild(t);t.select();try{document.execCommand('copy');done();}catch(e){toast('복사하지 못했어요. 표를 직접 선택해 복사해 주세요.','er');}t.remove();}
+function printLoginCards(){
+  const rows=bulkRows.filter(r=>r.done),addr=appAddress();
+  const w=window.open('','_blank');
+  if(!w){toast('팝업이 막혔어요. 브라우저에서 팝업을 허용해 주세요.','er');return;}
+  w.document.write(`<!DOCTYPE html><html lang="ko"><head><meta charset="utf-8"><title>GramLab 로그인 카드</title><style>
+    body{font-family:'Noto Sans KR',sans-serif;margin:12mm;color:#111}h1{font-size:14px;color:#555;margin:0 0 8mm}
+    .grid{display:grid;grid-template-columns:repeat(2,1fr);gap:0}.card{border:1px dashed #999;padding:7mm 8mm;break-inside:avoid;page-break-inside:avoid}
+    .logo{font-weight:800;font-size:18px}.logo span{color:#1f9e8a}.name{font-size:20px;font-weight:800;margin:4mm 0 3mm}.name small{font-size:12px;color:#666;font-weight:400;margin-left:6px}
+    .kv{font-size:15px;line-height:1.9}.kv b{font-family:monospace;font-size:19px;letter-spacing:1px}.addr{font-size:11px;color:#444;margin-top:3mm;word-break:break-all}
+    @media print{h1,button{display:none}body{margin:8mm}}</style></head><body>
+    <h1>점선을 따라 잘라서 학생에게 나눠 주세요. <button onclick="print()">인쇄</button></h1><div class="grid">${
+    rows.map(r=>`<div class="card"><div class="logo">Gram<span>Lab</span></div><div class="name">${esc(r.name)}<small>${esc(r.cls)}</small></div><div class="kv">아이디 <b>${esc(r.username)}</b><br>PIN <b>${esc(r.pin)}</b></div>${addr?`<div class="addr">${esc(addr)}</div>`:''}</div>`).join('')}
+    </div></body></html>`);
+  w.document.close();w.focus();
 }
 function openEditStudent(){
   const u=detailData.user;
