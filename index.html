@@ -392,7 +392,7 @@ body{font-family:'Nunito','Noto Sans KR',sans-serif}button,select{font:inherit}b
 /* Outer roles stay visible while modifiers and inner roles form a separate layer. */
 .flow-overview{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:12px 24px;border-bottom:1px solid var(--bdr);font-size:11px;color:var(--dim)}
 .flow-overview span{padding:5px 7px;border-radius:6px}.flow-overview [aria-current=step]{background:var(--sg);color:var(--s);font-weight:800}.flow-overview b{font-weight:400}
-.token.adj-done .word{opacity:1;border-style:dashed}.token.adv-done .word{border-color:var(--o);border-style:dashed;color:var(--o)}
+.token.adv-auto .word{opacity:.55;border-style:dashed}.token.adj-done .word{opacity:1;border-style:dashed}.token.adv-done .word{border-color:var(--o);border-style:dashed;color:var(--o)}
 .token.inner-mod-done .word{text-decoration:underline dotted;text-underline-offset:5px}
 .token.inner-analyzed .cl-badge{display:block;top:auto;bottom:-18px;font-size:10px;color:var(--dim);white-space:nowrap}
 .token.cl-focus .cl-badge{bottom:auto;top:-18px}.token.cl-focus.inner-analyzed .cl-badge{display:none}
@@ -526,7 +526,7 @@ body{font-family:'Nunito','Noto Sans KR',sans-serif}button,select{font:inherit}b
       </div>
     </div>
 
-  <details class="gesture-help"><summary>어떻게 풀면 되나요?</summary><p>① 동사를 탭해요. 여러 단어라면 처음부터 끝까지 드래그해요.</p><p>② 주어의 첫 단어부터 마지막 단어까지 드래그해요.</p><p>③ 동사에서 목적어로 선을 이어요. 보어는 보어에서 주어·목적어로 연결해요.</p><p>④ 문장 뼈대를 완성한 뒤 수식어 → 수식 대상으로 연결해요. 점선은 수식 관계, 화살표는 목적어 관계예요.</p><p>⑤ 절이 있으면 안에서도 같은 순서로 분석해요. 위쪽 S·V·O·C는 바깥 성분, 아래쪽 ‘절 S·V·O·C’는 내부 성분이에요.</p><p id="analysis-scope"></p></details></aside><!-- /right-panel -->
+  <details class="gesture-help"><summary>어떻게 풀면 되나요?</summary><p>① 동사를 탭해요. 여러 단어라면 처음부터 끝까지 드래그해요.</p><p>② 주어의 첫 단어부터 마지막 단어까지 드래그해요.</p><p>③ 동사에서 목적어로 선을 이어요. 보어는 보어에서 주어·목적어로 연결해요.</p><p>④ 꾸미는 말은 따로 잇지 않아요. the fresh air처럼 명사를 꾸미는 말은 성분과 한 덩어리로, there·in the park·often 같은 부사는 다 풀면 자동으로 표시돼요. 관계절만 절에서 선행사로 이어요.</p><p>⑤ 절이 있으면 안에서도 동사·주어·목적어·보어를 찾아요. 위쪽 S·V·O·C는 바깥 성분, 아래쪽 ‘절 S·V·O·C’는 내부 성분이에요.</p><p id="analysis-scope"></p></details></aside><!-- /right-panel -->
 </div><!-- /app -->
 
 <div id="toast" role="status" aria-live="polite"></div>
@@ -3279,10 +3279,10 @@ function nextUnit(){
   toast(`서술 ${PI+1}/${units().length} — 다음 서술어를 찾아보세요`,'fo');
   autoStep(step,1);
 }
+// 수식어 연결은 하지 않는다(2026-12 사용자 결정): the fresh air처럼 꾸미는 말은 성분 덩어리 안에 포함되고,
+// adjTo·nounMods 데이터는 남겨 두되 연결 단계로 쓰지 않는다. 관계절 → 선행사 연결만 예외로 남긴다.
 function nounModifiers(){
   const result=[];
-  if(SEN.adjTo)result.push({...SEN.adjTo,key:'adjTo'});
-  (SEN.nounMods||[]).forEach((m,i)=>result.push({...m,key:'nounMod'+i})); // 한 문장에 명사 수식이 여럿일 때
   if(SEN.relClause?.antecedent?.length)result.push({key:'relClause',toIds:SEN.relClause.range,modifies:SEN.relClause.antecedent,head:SEN.relClause.head});
   return result.map(m=>{
     const host=units().flatMap(u=>['subj','obj','io','do','comp'].map(k=>toArr(u.ans[k]||[]))).find(ids=>m.modifies.every(id=>ids.includes(id)));
@@ -3311,9 +3311,17 @@ function clauseTasks(){
 function flowComplete(){
   return PI===units().length-1&&done.verb&&done.subj&&(ANS.io!=null?done.io&&done.do:ANS.obj==null||done.obj)
     &&(ANS.comp==null||done.comp)&&!currentNounModifier()
-    &&advDone.size===(SEN.adverbs||[]).length&&clauseTasks().every(c=>internalDone.has(c.key))&&!CM;
+    &&clauseTasks().every(c=>internalDone.has(c.key))&&!CM;
 }
 function afterVerbDone(){later(advanceFlow,500);}
+// 부사(구)는 잇지 않고, 문장을 다 풀면 '꾸미는 말'로 흐리게 표시만 한다. 부사절은 절 분석에서 다루므로 건너뛴다.
+function markAdverbs(){
+  const inClause=id=>clauseTasks().some(c=>c.range.includes(id));
+  const groups=(SEN.adverbs||[]).filter(a=>!a.ids.some(inClause));
+  if(!groups.length)return;
+  groups.forEach(a=>a.ids.forEach(id=>sw.querySelector('[data-id="'+id+'"]')?.classList.add('adv-auto')));
+  addAnalysisItem('부사','adv',groups.map(a=>words(a.ids)).join(' · ')+' — 꾸미는 말',null);
+}
 function advanceFlow(){
   if(sentenceComplete||CM)return;
   if(!done.verb){autoStep(step,1);return;}
@@ -3322,9 +3330,9 @@ function advanceFlow(){
   if(ANS.comp!=null&&!done.comp){autoStep(step,4);return;}
   if(PI<units().length-1){nextUnit();return;}
   if(currentNounModifier()){startAdjToStep();return;}
-  if(advDone.size<(SEN.adverbs||[]).length){startAdvStep();return;}
   const clause=clauseTasks().find(c=>!internalDone.has(c.key));
   if(clause){autoStep(step,7);enterClause(clause);return;}
+  markAdverbs();
   if(SEN.expletive)addAnalysisItem('안내','adv',words(SEN.expletive)+' — 유도부사',null);
   if(SEN.connectors)addAnalysisItem('안내','adv',words(SEN.connectors)+' — 문장을 잇는 접속사',null);
   showClear();
@@ -3367,7 +3375,7 @@ function dropAdjTo(tEl){
  mod.toIds.forEach(id=>{const t=sw.querySelector('[data-id="'+id+'"]');t.classList.remove('adj-to-src');t.classList.add('adj-done');});
  nounDone.add(mod.key);done.adjTo=!currentNounModifier();correct(tEl);
  addAnalysisItem('수식','s',words(mod.toIds)+' → '+words([mod.head]),null);
- toast(mod.kind==='adv'?'✓ 수식 연결!':'✓ 명사 수식 연결!','ok');later(advanceFlow,500);
+ toast(mod.key==='relClause'?'✓ 선행사 연결!':'✓ 수식 연결!','ok');later(advanceFlow,500);
 }
 
 function drawAdjToLine(fromId, toId){
@@ -3768,7 +3776,7 @@ function enterClause(cfg){
   }
   const toMain=ids=>Object.keys(CM.map).filter(mid=>toArr(ids||[]).includes(CM.map[mid].cid)).map(Number);
   for(const role of ['verb','subj','obj','comp'])CM.groups[role]=toMain(cfg.ans[role]);
-  CM.modifiers=(cfg.modifiers||[]).map(m=>({...m,ids:toMain(m.ids),target:toMain([m.modifies])[0]}));
+  CM.modifiers=[]; // 절 안에서도 성분(V·S·O·C)만 찾고 수식 연결은 하지 않는다(2026-12 결정)
   CM.head=toMain([cfg.heads?.verb])[0]??CM.groups.verb[0];
   sw.querySelectorAll('.token').forEach(t=>{
     if(cfg.range.includes(Number(t.dataset.id))){
@@ -3976,7 +3984,7 @@ const STEPS={
   2:{cls:'ss',icon:'🔵',txt:'주어를 <b>드래그</b>해서 범위를 선택하세요'},
   3:{cls:'so',icon:'🟡',txt:'동사에서 목적어로 <b>선을 이어</b>보세요'},
   4:{cls:'sc',icon:'🟣',txt:'보어에서 주어(목적어)로 <b>선을 이어</b>보세요'},
-  5:{cls:'ss',icon:'🔗',txt:'수식어에서 꾸미는 명사로 <b>선을 이어</b>보세요'},
+  5:{cls:'ss',icon:'🔗',txt:'관계절에서 선행사(꾸미는 명사)로 <b>선을 이어</b>보세요'},
   7:{cls:'ss',icon:'🔍',txt:'절 안에서도 동사 → 주어 → 목적어·보어 → 수식 순서로 분석해요'},
   6:{cls:'so',icon:'🟠',txt:'부사(구)에서 수식하는 단어로 <b>선을 이어</b>보세요'},
 };
@@ -4030,7 +4038,7 @@ function showClear(){
     const p=homeworkStore.days[activeDay];p.completed=Math.max(p.completed,SI+1);p.finished=p.completed===p.total;saveHomework();
   }else practiceCompleted=Math.max(practiceCompleted,SI+1);
   logSentence();
-  document.getElementById('sentence-note').textContent=(SEN.note||'문장 분석을 마쳤어요.')+'\n'+SEN.analysisScope;
+  document.getElementById('sentence-note').textContent=(SEN.note||'문장 분석을 마쳤어요.')+'\n'+scopeText();
   document.getElementById('sentence-feedback').hidden=false;
   instrTxt.textContent='잘했어요! 해설을 읽고 다음으로 넘어가세요.';
   btnNext.disabled=false;btnNext.textContent=SI===SENTENCES.length-1?'학습 마무리 ✓':'다음 문장 →';
@@ -4280,13 +4288,15 @@ function updateLearningUI(){
   document.getElementById('save-status').textContent=isStudentAccount()?(sessionMode==='daily'?'완료한 문장은 계정에 자동 저장 · 다른 기기에서도 이어서':'자유 연습도 학습 기록에 남아요.'):sessionMode==='daily'?(storageAvailable?'완료한 문장 자동 저장 · 나갔다 와도 이어서':'저장 불가 · 이 창을 닫으면 기록이 사라져요'):'자유 연습은 오늘 과제 기록에 반영되지 않아요.';
   const us=units();
   const flags=[true,true,us.some(u=>u.ans.obj!=null||u.ans.io!=null),us.some(u=>u.ans.comp!=null),nounModifiers().length>0,!!SEN.adverbs?.length,clauseTasks().length>0];
-  const nounLabel=nounModifiers().some(m=>m.kind!=='adv')?'명사 수식':'수식 연결';
-  ['동사','주어','목적어','보어',nounLabel,'부사 수식','절 내부'].forEach((label,i)=>{const el=document.getElementById('sp'+(i+1));el.hidden=!flags[i];el.textContent=label;if(sentenceComplete&&flags[i])el.className='sp done';});
-  document.getElementById('analysis-scope').textContent=SEN.analysisScope;
-  const stage=sentenceComplete?3:step===7?2:step>=5?1:0;
-  document.getElementById('flow-overview').innerHTML=['문장 뼈대','수식 연결','절 내부','전체 확인'].map((x,i)=>'<span'+(i===stage?' aria-current="step"':'')+'>'+String(i+1).padStart(2,'0')+' '+x+'</span>').join('<b>›</b>');
+  flags[5]=false;
+  ['동사','주어','목적어','보어','선행사 연결','부사 수식','절 내부'].forEach((label,i)=>{const el=document.getElementById('sp'+(i+1));el.hidden=!flags[i];el.textContent=label;if(sentenceComplete&&flags[i])el.className='sp done';});
+  document.getElementById('analysis-scope').textContent=scopeText();
+  const stages=['문장 뼈대',...(nounModifiers().length?['선행사 연결']:[]),...(clauseTasks().length?['절 내부']:[]),'전체 확인'];
+  const stage=sentenceComplete?stages.length-1:step===7?stages.indexOf('절 내부'):step===5?1:0;
+  document.getElementById('flow-overview').innerHTML=stages.map((x,i)=>'<span'+(i===stage?' aria-current="step"':'')+'>'+String(i+1).padStart(2,'0')+' '+x+'</span>').join('<b>›</b>');
   const review=document.getElementById('review-toggle');review.hidden=sessionMode!=='daily';review.setAttribute('aria-pressed',String(!!p?.review.includes(SI)));review.textContent=p?.review.includes(SI)?'✓ 복습 목록에 담았어요':'☆ 이 문장 복습에 담기';
 }
+function scopeText(){return String(SEN.analysisScope||'').replace('성분·수식 관계를','성분을').replace('문장 뼈대 → 수식 연결 → 절 내부',nounModifiers().length?'문장 뼈대 → 선행사 연결 → 절 내부':'문장 뼈대 → 절 내부');}
 function prepareSentence(){sentenceComplete=false;senMistakes=0;senStartedAt=Date.now();document.getElementById('sentence-feedback').hidden=true;btnNext.disabled=true;btnNext.textContent='문장을 완성해보세요';updateLearningUI();}
 function restartSentence(){cancelPending();SI--;nextSen();}
 function toggleReview(){if(sessionMode!=='daily')return;const p=homeworkStore.days[activeDay];p.review=p.review.includes(SI)?p.review.filter(i=>i!==SI):[...p.review,SI];saveHomework();updateLearningUI();}
