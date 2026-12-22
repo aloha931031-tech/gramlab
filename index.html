@@ -386,7 +386,7 @@ body{font-family:'Nunito','Noto Sans KR',sans-serif}button,select{font:inherit}b
 .drawer{position:fixed;inset:0;background:#0009;z-index:1100;display:flex;justify-content:flex-end}.drawer-panel{width:min(760px,100%);height:100%;overflow-y:auto;background:var(--bg);border-left:1px solid var(--bdr);padding:24px 26px 40px}.drawer-head{display:flex;align-items:flex-start;gap:12px;margin-bottom:6px}.drawer-head h2{font-size:24px}.drawer-head .close{margin-left:auto}.drawer .actions{display:flex;gap:8px;flex-wrap:wrap;margin:14px 0 20px}
 .modal{justify-content:center;align-items:center;padding:20px}.modal-card{width:min(440px,100%);background:var(--sur);border:1px solid var(--bdr);border-radius:20px;padding:26px;max-height:90vh;overflow:auto}.modal-card h2{font-size:18px;margin-bottom:16px}.gl-form{display:grid;gap:14px}.gl-form .row{display:flex;gap:8px;align-items:flex-end}.gl-form .row label{flex:1}.form-actions{display:flex;gap:8px;justify-content:flex-end;margin-top:6px}.form-actions .primary-action{min-height:44px;padding:10px 18px}.notice{background:#19332e;border:1px solid #466960;border-radius:12px;padding:14px;font-size:13px;line-height:1.8}.notice b{color:var(--s);font-size:18px}
 .log-table{width:100%;border-collapse:collapse;font-size:12px}.log-table td,.log-table th{padding:8px 6px;border-bottom:1px solid #ffffff0d;text-align:left;vertical-align:top}.log-table th{color:var(--dim);font-weight:700;font-size:11px}.log-table .s{color:var(--dim);line-height:1.6}
-.empty-note{color:var(--dim);font-size:13px;padding:10px 0}#toast{z-index:1300}.bulk-table input{background:var(--bg);border:1px solid var(--bdr);border-radius:7px;color:var(--txt);padding:6px 8px;font:inherit;font-size:13px;width:100%;min-width:80px}.bulk-table td{vertical-align:middle}#admin-bar{margin-left:auto;flex-wrap:wrap;justify-content:flex-end}
+.empty-note{color:var(--dim);font-size:13px;padding:10px 0}#toast{z-index:1300}.sound-btn{background:none;border:1px solid var(--bdr);border-radius:10px;min-width:40px;min-height:40px;font-size:17px;line-height:1;color:var(--txt)}.sound-btn[aria-pressed=false]{opacity:.6}.bulk-table input{background:var(--bg);border:1px solid var(--bdr);border-radius:7px;color:var(--txt);padding:6px 8px;font:inherit;font-size:13px;width:100%;min-width:80px}.bulk-table td{vertical-align:middle}#admin-bar{margin-left:auto;flex-wrap:wrap;justify-content:flex-end}
 @media(max-width:850px){.stat-row{grid-template-columns:repeat(2,minmax(0,1fr))}.two-col{grid-template-columns:1fr}.account-bar{margin-left:0;width:100%;flex-wrap:wrap}}
 
 /* Outer roles stay visible while modifiers and inner roles form a separate layer. */
@@ -426,7 +426,8 @@ body{font-family:'Nunito','Noto Sans KR',sans-serif}button,select{font:inherit}b
         <span id="grammar-label">3형식</span>
         <span id="grammar-stars">★</span>
       </div>
-      <div id="sent-progress" style="margin-left:auto;font-size:12px;color:var(--dim);font-weight:700">1 / 8</div>
+      <button id="sound-btn" class="sound-btn" type="button" onclick="setSound(!SFX.on)" aria-pressed="true" aria-label="효과음 끄기" title="효과음 켜기/끄기" style="margin-left:auto">🔊</button>
+      <div id="sent-progress" style="margin-left:4px;font-size:12px;color:var(--dim);font-weight:700">1 / 8</div>
       <div class="test-badge" id="test-badge">TEST</div>
     </header>
 
@@ -2672,6 +2673,7 @@ function timeOut(){stopTimer();document.getElementById('timeout-sc').classList.a
 // ═══════════════ COMBO / SCORE ═══════════════
 function correct(el){
   combo++; if(combo>maxCombo)maxCombo=combo;
+  SFX.resolved=true;sfx('correct',{role:SFX.role});
   const gained=Math.round(BASE_SCORE*(1+(combo-1)*COMBO_BONUS));
   score+=gained;
   cnum.textContent=combo;
@@ -2684,6 +2686,7 @@ function correct(el){
 }
 function wrong(el){
   recordMistake();
+  SFX.resolved=true;sfx('wrong');
   combo=0;cnum.textContent=0;
   cflame.style.opacity='.3';later(()=>cflame.style.opacity='',400);
   if(el){el.classList.remove('wrong');void el.offsetWidth;el.classList.add('wrong');}
@@ -3756,7 +3759,7 @@ function moveDline(x2,y2){
 // The same range selection and relation directions apply outside and inside clauses.
 let CM=null;
 function enterClause(cfg){
-  clausePaused=true;
+  clausePaused=true;sfx('clause',{delay:0.25});
   CM={...cfg,map:{},groups:{},st:{verb:false,subj:false,obj:false,comp:false},drag:null,modDone:new Set(),finishing:false};
   let i=0;
   for(const t of cfg.tokens){
@@ -3877,6 +3880,7 @@ function cmComplete(){
 }
 function exitClause(){
   if(!CM)return;
+  sfx('clauseDone',{delay:0.2});
   internalDone.add(CM.key);
   // Preserve inner role badges as a second layer; restore outer constituent colors.
   sw.querySelectorAll('.token').forEach(t=>{
@@ -4021,7 +4025,7 @@ function pill(n,cls){
 // ═══════════════ CLEAR / NEXT ═══════════════
 function showClear(){
   if(sentenceComplete||!flowComplete())return;
-  sentenceComplete=true;stopTimer();
+  sentenceComplete=true;stopTimer();sfx('clear',{delay:0.22});
   if(sessionMode==='daily'){
     const p=homeworkStore.days[activeDay];p.completed=Math.max(p.completed,SI+1);p.finished=p.completed===p.total;saveHomework();
   }else practiceCompleted=Math.max(practiceCompleted,SI+1);
@@ -4056,7 +4060,7 @@ function nextSen(){
   if(!TEST_MODE&&!timerRunning&&timeLeft>0)startTimer();
 }
 function showSuccess(){
-  stopTimer();
+  stopTimer();sfx('finish');
   document.getElementById('ss-score').textContent=score;
   document.getElementById('ss-combo').textContent=maxCombo+'x';
   document.getElementById('ss-time').textContent=timeLeft+'s';
@@ -4118,6 +4122,84 @@ function clearAnalysisPanel(){
   const p=document.getElementById('analysis-panel');
   p.innerHTML='<div class="analysis-title">나의 문장 분석</div><p class="analysis-empty">찾은 성분이 여기에 쌓여요.<br>먼저 문장에서 동사를 찾아보세요.</p>';
 }
+
+// ═══════════════ SOUND (효과음) ═══════════════
+// 소리 파일 없이 Web Audio로 합성한다(단일 HTML 유지). 첫 터치 때 오디오를 깨운다(iPad 정책).
+// 연결 종류마다 음색을 달리한다: 동사·주어 = 맑은 톡, 목적어 = 휘익+딩(화살표), 보어 = 종소리, 수식 = 가벼운 퉁김.
+// 연속으로 맞히면 음이 한 계단씩 올라가고, 틀리면 처음 음으로 돌아간다.
+const SOUND_KEY='gramlab.sound';
+const SFX={ctx:null,master:null,on:true,last:{},role:'verb',lifted:false,resolved:false,down:null,hover:null,cancelTimer:null};
+try{SFX.on=localStorage.getItem(SOUND_KEY)!=='off';}catch(e){}
+const SFX_SCALE=[523.25,587.33,659.25,783.99,880,1046.5,1174.66,1318.51];
+function sfxReady(){
+  if(!SFX.on)return null;
+  try{
+    if(!SFX.ctx){const AC=window.AudioContext||window.webkitAudioContext;if(!AC)return null;
+      SFX.ctx=new AC();SFX.master=SFX.ctx.createGain();SFX.master.gain.value=0.55;SFX.master.connect(SFX.ctx.destination);}
+    if(SFX.ctx.state==='suspended')SFX.ctx.resume();
+    return SFX.ctx;
+  }catch(e){return null;}
+}
+function tone(freq,{t=0,dur=0.15,type='sine',vol=0.2,attack=0.006,slide=null}={}){
+  const c=SFX.ctx,o=c.createOscillator(),g=c.createGain(),s=c.currentTime+t;
+  o.type=type;o.frequency.setValueAtTime(freq,s);if(slide)o.frequency.exponentialRampToValueAtTime(slide,s+dur*0.8);
+  g.gain.setValueAtTime(0.0001,s);g.gain.exponentialRampToValueAtTime(vol,s+attack);g.gain.exponentialRampToValueAtTime(0.0001,s+dur);
+  o.connect(g);g.connect(SFX.master);o.start(s);o.stop(s+dur+0.03);
+}
+const SFX_GAP={tick:55,tap:40,wrong:150,correct:90};
+function sfx(name,opt={}){
+  if(!sfxReady())return;
+  const now=Date.now();if(now-(SFX.last[name]||0)<(SFX_GAP[name]||60))return;SFX.last[name]=now;
+  const d=opt.delay||0;
+  try{switch(name){
+    case 'tap':tone(880,{t:d,dur:0.06,type:'triangle',vol:0.10});tone(1760,{t:d,dur:0.035,vol:0.035});break;
+    case 'lift':tone(420,{t:d,dur:0.10,vol:0.10,slide:640});break;
+    case 'tick':tone(1150+Math.random()*120,{t:d,dur:0.03,type:'triangle',vol:0.045});break;
+    case 'cancel':tone(330,{t:d,dur:0.12,vol:0.07,slide:240});break;
+    case 'correct':{
+      const f=SFX_SCALE[Math.min(Math.max(combo,1)-1,SFX_SCALE.length-1)],r=opt.role;
+      if(r==='obj'){tone(f*0.7,{t:d,dur:0.09,vol:0.12,slide:f});tone(f*1.5,{t:d+0.07,dur:0.28,vol:0.2});tone(f*3,{t:d+0.07,dur:0.12,vol:0.04});}
+      else if(r==='comp'){tone(f,{t:d,dur:0.5,vol:0.2});tone(f*2.76,{t:d,dur:0.3,vol:0.05});tone(f*1.5,{t:d+0.06,dur:0.35,vol:0.08});}
+      else if(r==='mod'){tone(f*1.5,{t:d,dur:0.12,type:'triangle',vol:0.15});tone(f*2,{t:d+0.06,dur:0.14,type:'triangle',vol:0.1});}
+      else{tone(f,{t:d,dur:0.2,type:'triangle',vol:0.2});tone(f*2,{t:d,dur:0.12,vol:0.06});}
+      break;}
+    case 'wrong':tone(196,{t:d,dur:0.16,type:'triangle',vol:0.2,slide:165});tone(175,{t:d+0.1,dur:0.2,type:'triangle',vol:0.15,slide:140});break;
+    case 'clause':tone(392,{t:d,dur:0.14,vol:0.12});tone(523.25,{t:d+0.09,dur:0.2,vol:0.12});break;
+    case 'clauseDone':tone(659.25,{t:d,dur:0.12,vol:0.12});tone(783.99,{t:d+0.08,dur:0.12,vol:0.12});tone(1046.5,{t:d+0.16,dur:0.25,vol:0.12});break;
+    case 'clear':[523.25,659.25,783.99,1046.5].forEach((f,i)=>tone(f,{t:d+i*0.085,dur:0.3,type:'triangle',vol:0.16}));break;
+    case 'finish':[523.25,659.25,783.99,1046.5,1318.51].forEach((f,i)=>tone(f,{t:d+i*0.09,dur:0.3,type:'triangle',vol:0.15}));
+      [523.25,659.25,783.99,1046.5].forEach(f=>tone(f,{t:d+0.5,dur:1.1,vol:0.07}));break;
+  }}catch(e){}
+}
+function setSound(on){
+  SFX.on=on;try{localStorage.setItem(SOUND_KEY,on?'on':'off');}catch(e){}
+  const b=document.getElementById('sound-btn');if(b){b.textContent=on?'🔊':'🔇';b.setAttribute('aria-pressed',String(on));b.setAttribute('aria-label',on?'효과음 끄기':'효과음 켜기');}
+  if(on)sfx('tap');
+}
+// 문장 영역의 손동작: 누름(tap) → 끌기 시작(lift) → 지나가는 단어마다 톡(tick) → 놓았는데 판정이 없으면 취소음.
+// 기존 제스처 처리보다 먼저(capture) 듣기만 하고, 동작에는 끼어들지 않는다.
+function sfxRoleNow(){
+  if(CM)return {verb:'verb',subj:'subj',obj:'obj',comp:'comp',modifier:'mod'}[cmStage()]||'verb';
+  return {1:'verb',2:'subj',3:'obj',4:'comp',5:'mod',6:'mod'}[step]||'verb';
+}
+sw.addEventListener('pointerdown',e=>{
+  if(sentenceComplete||!e.target.closest('.token'))return;
+  SFX.role=sfxRoleNow();SFX.down={x:e.clientX,y:e.clientY};SFX.lifted=false;SFX.resolved=false;SFX.hover=e.target.closest('.token').dataset.id;
+  clearTimeout(SFX.cancelTimer);sfx('tap');
+},true);
+sw.addEventListener('pointermove',e=>{
+  if(!SFX.down)return;
+  if(!SFX.lifted){if(Math.hypot(e.clientX-SFX.down.x,e.clientY-SFX.down.y)<12)return;SFX.lifted=true;sfx('lift');}
+  const t=(document.elementsFromPoint?document.elementsFromPoint(e.clientX,e.clientY):[]).find(x=>x.classList&&x.classList.contains('token'));
+  const id=t?t.dataset.id:null;
+  if(id&&id!==SFX.hover){SFX.hover=id;sfx('tick');}
+},true);
+document.addEventListener('pointerup',()=>{
+  if(!SFX.down)return;
+  const lifted=SFX.lifted;SFX.down=null;SFX.lifted=false;
+  if(lifted)SFX.cancelTimer=setTimeout(()=>{if(!SFX.resolved&&!sentenceComplete)sfx('cancel');},90);
+},true);
+(function(){const b=document.getElementById('sound-btn');if(b){b.textContent=SFX.on?'🔊':'🔇';b.setAttribute('aria-pressed',String(SFX.on));b.setAttribute('aria-label',SFX.on?'효과음 끄기':'효과음 켜기');}})();
 
 // ═══ 테스트 훅 (자동 검증용) ═══
 window.__gl={
